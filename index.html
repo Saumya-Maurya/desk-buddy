@@ -144,7 +144,7 @@ const PAL=[
 let robot=true;try{robot=localStorage.getItem('deskbuddy-face')!=='anime'}catch(e){}
 const GOLD={a:'#4a2600',b:'#f0a51e',c:'#fff3a6',ring:'#3a1d00',pup:'#2a1400'};
 let powerRot=0,powerSpin=1,flashAt=-1,quakeUntil=0;
-let pal=0;try{pal=clamp(parseInt(localStorage.getItem('deskbuddy-eyes')||'0',10)||0,0,PAL.length-1)}catch(e){}
+let pal=4;try{pal=clamp(parseInt(localStorage.getItem('deskbuddy-eyes')||'4',10)||0,0,PAL.length-1)}catch(e){}
 let squashAt=-1,earTw=[-1,-1],earPos=[],nextEarTw=now()+4000,headY=0;
 const petals=Array.from({length:12},()=>({x:Math.random(),y:Math.random(),r:Math.random()*6,v:rnd(.02,.05),sw:rnd(0,6),s:rnd(.6,1.2)}));
 let food=null,ball=null,parts=[],eyesRect=[],mouthY=0,lastT=now();
