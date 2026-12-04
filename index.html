@@ -76,7 +76,6 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
   <button id="feed" class="feed" type="button">Feed</button>
   <button id="play" type="button">Play ball</button>
   <button id="face-btn" type="button">Face: Cute</button>
-  <button id="talk" class="live" type="button">Talk</button>
   <button id="brain-btn" type="button">Brain</button>
   <button id="pow" type="button">Power up</button>
   <button id="eyes" type="button">Eyes: Violet</button>
@@ -495,24 +494,36 @@ function saveCfg(){try{localStorage.setItem('deskbuddy-brain',JSON.stringify(cfg
 function pickVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));const en=vs.filter(v=>/en[-_](US|CA|GB|AU)/i.test(v.lang));voice=en.find(v=>/female|samantha|zira|aria|jenny|google us english/i.test(v.name))||en.find(v=>v.localService)||en[0]||vs[0]||null}catch(e){}}
 if('speechSynthesis'in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-function listen(){
-  if(listening){try{rec.stop()}catch(e){}return}
-  if(!SR){say('i can\u2019t hear in this browser\u2026');toast('Voice chat needs Chrome on Android, opened from your GitHub Pages link. In the claude.ai preview the microphone is blocked.',7000);return}
-  try{speechSynthesis.cancel()}catch(e){}clearTimeout(babbleT);talking=false;
-  wake();let heard='';
-  rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.maxAlternatives=1;
-  rec.onstart=()=>{listening=true;act('listen',60000);SFX.wink();say('listening\u2026',60000);tg.x=0;tg.y=0;trackUntil=now()+60000};
-  rec.onresult=e=>{let txt='';for(let i=0;i<e.results.length;i++)txt+=e.results[i][0].transcript;heard=txt;say('\u201c'+txt+'\u201d',60000)};
-  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('The microphone is blocked. Allow it for this site in Chrome\u2019s settings, or open Desk Buddy from your GitHub Pages link.',7000)};
-  rec.onend=()=>{listening=false;trackUntil=0;
-    if(heard.trim())respond(heard.trim());
-    else{convo=0;act('neutral',10);$('bubble').classList.remove('on')}};
-  try{rec.start()}catch(e){listening=false}
+// always-on listening: answers when it hears its name (or "buddy"), then keeps chatting for 20s after each reply
+let convoUntil=0,micBlocked=false,loopT=null,wantMic=true;
+const wakeRe=()=>new RegExp('\\b(hey |hi |ok |okay )?('+cfg.name.toLowerCase().replace(/[^a-z]/g,'')+'|buddy|desk buddy)\\b[,!.]?\\s*','i');
+function inConvo(){return now()<convoUntil}
+function listen(){convoUntil=now()+20000;wake();act('listen',4000);say('i’m listening!',2500);SFX.wink();startMic()}
+function startMic(){
+  clearTimeout(loopT);
+  if(!SR||micBlocked||listening||talking||thinking||!wantMic)return;
+  rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.continuous=true;rec.maxAlternatives=1;
+  rec.onstart=()=>{listening=true};
+  rec.onresult=e=>{
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const txt=e.results[i][0].transcript.trim();if(!txt)continue;
+      const woke=wakeRe().test(txt);
+      if(!e.results[i].isFinal){if(inConvo()||woke){act('listen',3000);say('“'+txt+'”',4000);tg.x=0;tg.y=0;trackUntil=now()+2000}continue}
+      if(!inConvo()&&!woke)continue;
+      let q=txt.replace(wakeRe(),' ').trim();
+      if(!q){convoUntil=now()+20000;wake();speak(pick(['yes?','hi hi! i’m here!','you called me?']),'surprised');return}
+      respond(q);return;
+    }
+  };
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){micBlocked=true;toast('The microphone is blocked, so I can’t hear you. Allow it for this site in Chrome settings, then reopen Desk Buddy.',7000)}};
+  rec.onend=()=>{listening=false;if(!talking&&!thinking)loopT=setTimeout(startMic,400)};
+  try{rec.start()}catch(e){listening=false;loopT=setTimeout(startMic,1500)}
 }
+function stopMic(){clearTimeout(loopT);if(rec){try{rec.abort()}catch(e){}}listening=false}
 async function respond(text){
-  thinking=true;act('think',30000);say('\u2026',30000);tg.x=.5;tg.y=-.7;trackUntil=now()+30000;
+  stopMic();thinking=true;convoUntil=now()+60000;act('think',30000);say('\u2026',30000);tg.x=.5;tg.y=-.7;trackUntil=now()+30000;
   let r=localBrain(text);
-  if(!r.local&&cfg.key){try{r=await aiBrain(text)}catch(e){toast('The AI brain didn\u2019t answer, so I used the built-in one. Check the API key in Brain.',6000)}}
+  if(!r.local&&cfg.key){try{r=await aiBrain(text)}catch(e){r=localBrain(text,true);toast('The AI brain didn\u2019t answer, so I used the built-in one. Check the API key in Brain.',6000)}}
   thinking=false;trackUntil=0;
   speak(r.t,r.m||'happy');
   if(r.a)setTimeout(r.a,400);
@@ -546,6 +557,7 @@ function babble(text,m){
   const dur=(t-ac.currentTime)*1000;talking=true;clearTimeout(babbleT);babbleT=setTimeout(()=>{talking=false;afterSpeak()},dur+120);
 }
 function speak(text,m){
+  stopMic();
   convo++;act(m,Math.max(2500,text.length*75));say(text,Math.max(3000,text.length*80));
   if(voiceMode==='babble'){babble(text,m);return}
   if(voiceMode==='off'){talking=true;clearTimeout(babbleT);babbleT=setTimeout(()=>{talking=false;afterSpeak()},Math.min(4000,text.length*60));return}
@@ -557,10 +569,11 @@ function speak(text,m){
     speechSynthesis.speak(u);
   }catch(e){talking=false}
 }
-function afterSpeak(){if(convo>0&&convo<6&&!asleep&&SR)setTimeout(()=>{if(!listening&&!talking)listen()},450);else convo=0}
+let endConvo=false;
+function afterSpeak(){convoUntil=endConvo?0:now()+20000;endConvo=false;setTimeout(startMic,350)}
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const JOKES=['why did the computer go to the doctor? it caught a virus! hehe','what do you call a sleeping dinosaur? a dino-snore!','why are robots never scared? they have nerves of steel!','what did one wall say to the other? i\u2019ll meet you at the corner!','why did the cookie go to the nurse? it felt crummy!'];
-function localBrain(raw){
+function localBrain(raw,noKey){
   const q=raw.toLowerCase(),U=cfg.user?' '+cfg.user:'';let m;
   if(m=q.match(/(?:your name is|call you|name you)\s+([a-z]+)/)){cfg.name=m[1][0].toUpperCase()+m[1].slice(1);saveCfg();return{t:'ooh, '+cfg.name+'! i love my new name!',m:'love',local:1}}
   if(m=q.match(/(?:my name is|call me|i am called)\s+([a-z]+)/)){cfg.user=m[1][0].toUpperCase()+m[1].slice(1);saveCfg();return{t:'nice to meet you, '+cfg.user+'! i\u2019ll remember that.',m:'happy',local:1}}
@@ -569,9 +582,9 @@ function localBrain(raw){
   if(/hungry|feed|cookie|snack|eat/.test(q))return{t:'a snack? yes please!',m:'surprised',a:()=>$('feed').click(),local:1};
   if(/play|ball|game/.test(q))return{t:'yay, let\u2019s play!',m:'happy',a:()=>{if(!ball)$('play').click()},local:1};
   if(/power|angry|fight|serious/.test(q))return{t:'hmph! i\u2019m unstoppable!',m:'power',a:powerUp,local:1};
-  if(/good ?night|go to sleep|sleep now|bed ?time/.test(q))return{t:'good night'+U+'\u2026 see you tomorrow.',m:'sleepy',a:()=>setTimeout(()=>{convo=0;asleep=true;SFX.yawn()},2500),local:1};
+  if(/good ?night|go to sleep|sleep now|bed ?time/.test(q))return{t:'good night'+U+'\u2026 see you tomorrow.',m:'sleepy',a:()=>{endConvo=true;setTimeout(()=>{asleep=true;SFX.yawn()},2500)},local:1};
   if(m=q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|x|\*|divided by|\/)\s*(-?\d+(?:\.\d+)?)/)){const a=+m[1],b2=+m[3],o=m[2];const v=/plus|\+/.test(o)?a+b2:/minus|-/.test(o)?a-b2:/times|x|\*/.test(o)?a*b2:b2?a/b2:NaN;return{t:isFinite(v)?'that\u2019s '+(+v.toFixed(4))+'! i\u2019m so smart.':'oops, that breaks my brain!',m:'happy',local:1}}
-  if(cfg.key)return{local:0};
+  if(cfg.key&&!noKey)return{local:0};
   if(/joke|funny/.test(q))return{t:pick(JOKES),m:'giggle'};
   if(/\b(hi|hello|hey|hii+|yo|hiya)\b/.test(q))return{t:pick(['hi hi'+U+'!','hello~! i missed you'+U+'!','hey'+U+'! what\u2019s up?']),m:'happy'};
   if(/good morning/.test(q))return{t:'good morning'+U+'! did you sleep well?',m:'happy'};
@@ -586,7 +599,7 @@ function localBrain(raw){
   if(/thank/.test(q))return{t:'you\u2019re welcome'+U+'!',m:'happy'};
   if(/what can you do|help/.test(q))return{t:'i can chat, tell jokes and the time, do math, eat cookies, play ball, and power up!',m:'happy'};
   if(/weather|outside|rain|snow/.test(q))return{t:'i can\u2019t see outside from here\u2026 is it cozy out there?',m:'neutral'};
-  if(/\b(bye|see you|good ?bye)\b/.test(q))return{t:'bye-bye'+U+'! come back soon!',m:'sad',a:()=>{convo=0}};
+  if(/\b(bye|see you|good ?bye)\b/.test(q))return{t:'bye-bye'+U+'! come back soon!',m:'sad',a:()=>{endConvo=true}};
   return{t:pick(['hmm, tell me more!','ooh, really?','hehe, i\u2019m listening!','that sounds interesting!']),m:'neutral'};
 }
 const hist=[];
@@ -602,7 +615,6 @@ async function aiBrain(text){
   if(mm==='power'){setTimeout(powerUp,300)}
   return{t:out||'hmm?',m:MOODS[mm]?mm:'happy'};
 }
-$('talk').addEventListener('click',()=>{convo=0;listen()});
 
 const panel=$('panel');
 $('brain-btn').addEventListener('click',()=>{$('fName').value=cfg.name;$('fUser').value=cfg.user;$('fKey').value=cfg.key;panel.classList.add('on');$('fName').focus()});
@@ -610,6 +622,10 @@ $('fCancel').addEventListener('click',()=>panel.classList.remove('on'));
 $('fClear').addEventListener('click',()=>{cfg.key='';$('fKey').value='';saveCfg();toast('API key removed. Using the built-in brain.')});
 $('brainForm').addEventListener('submit',e=>{e.preventDefault();cfg.name=$('fName').value.trim()||'Mochi';cfg.user=$('fUser').value.trim();cfg.key=$('fKey').value.trim();saveCfg();hist.length=0;panel.classList.remove('on');say(cfg.key?'ooh, i feel smarter!':'okay, i\u2019m '+cfg.name+'!');act('happy',1500,'happy')});
 panel.addEventListener('pointerdown',e=>{if(e.target===panel)panel.classList.remove('on')});
+
+startMic();
+window.addEventListener('pointerdown',()=>{if(!listening&&!talking&&!thinking)startMic()},{once:true});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')startMic();else stopMic()});
 
 // ---------- buttons
 let barT;
