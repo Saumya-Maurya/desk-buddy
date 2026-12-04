@@ -29,6 +29,18 @@ html,body{margin:0;height:100%;background:#ffe9ee;color:var(--ink);overflow:hidd
 .bubble{position:fixed;left:50%;top:4.5vh;transform:translate(-50%,8px) scale(.9);padding:8px 22px;border-radius:26px;background:#fff;border:3px solid var(--ink);color:var(--ink);font-size:clamp(18px,2.8vw,28px);font-weight:800;white-space:nowrap;opacity:0;transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
 .bubble::after{content:"";position:absolute;left:50%;bottom:-13px;margin-left:-9px;width:16px;height:16px;background:#fff;border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg) skew(8deg,8deg)}
 .bubble.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.bubble.long{white-space:normal;width:max-content;max-width:min(82vw,760px);text-align:center;font-size:clamp(16px,2.2vw,23px);line-height:1.3}
+.panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(20,12,24,.45);z-index:5}
+.panel.on{display:grid}
+.panel form{width:min(460px,92vw);background:#fff;color:#1d1b1f;border-radius:20px;padding:22px;display:grid;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.panel h2{margin:0;font-size:22px}
+.panel p{margin:0;font-size:14px;color:#5b5560}
+.panel label{display:grid;gap:4px;font-size:14px;font-weight:800}
+.panel input{font:inherit;font-size:16px;padding:10px 12px;border:2px solid #e6dfe6;border-radius:12px}
+.panel input:focus-visible{outline:3px solid #5ccfe6;outline-offset:1px}
+.panel .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.panel button{min-height:44px;padding:0 18px;border-radius:22px;border:2px solid #e6dfe6;background:#fff;font:inherit;font-weight:800;cursor:pointer}
+.panel button.go{background:#1d1b1f;color:#fff;border-color:#1d1b1f}
 .bar{position:fixed;left:0;right:0;bottom:0;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px 10px;padding:10px max(3vw,12px) 14px;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .3s,transform .3s}
 .bar.on{opacity:1;transform:none;pointer-events:auto}
 .handle{position:fixed;left:50%;bottom:8px;width:56px;height:5px;margin-left:-28px;border-radius:3px;background:#3a1f3d;opacity:.12;pointer-events:none}
@@ -64,12 +76,22 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
   <button id="feed" class="feed" type="button">Feed</button>
   <button id="play" type="button">Play ball</button>
   <button id="face-btn" type="button">Face: Kawaii</button>
+  <button id="talk" class="live" type="button">Talk</button>
+  <button id="brain-btn" type="button">Brain</button>
   <button id="pow" type="button">Power up</button>
   <button id="eyes" type="button">Eyes: Violet</button>
   <button id="snd" class="live" type="button">Sound on</button>
   <button id="cam" type="button">Camera</button>
   <button id="fs" type="button">Fullscreen</button>
 </div>
+<div class="panel" id="panel"><form id="brainForm">
+  <h2>Your buddy's brain</h2>
+  <p>It already chats with a built-in brain. For smarter replies, paste an Anthropic API key. It is saved only on this device and sent only to Anthropic.</p>
+  <label>Buddy's name<input id="fName" maxlength="20" autocomplete="off"></label>
+  <label>Your name<input id="fUser" maxlength="20" autocomplete="off"></label>
+  <label>Anthropic API key (optional)<input id="fKey" type="password" autocomplete="off" placeholder="sk-ant-..."></label>
+  <div class="row"><button type="button" id="fClear">Remove key</button><button type="button" id="fCancel">Cancel</button><button class="go" type="submit">Save</button></div>
+</form></div>
 <video id="vid" playsinline muted></video>
 <script>
 {
@@ -126,6 +148,8 @@ const MOODS={
   meh:{...B,ear:-.6,lid:.4,blush:.15,brow:-.2,btilt:.35,mouth:'flat',sweat:true},
   sad:{...B,ear:-1,lid:.1,blush:.2,pup:1.1,wet:1,brow:.15,btilt:1,mouth:'frown',tear:true},
   sleepy:{...B,ear:-.4,lid:.55,brow:-.15,mouth:'flat'},
+  listen:{...B,s:1.08,pup:1.15,brow:.45,ear:1,blush:.35,mouth:'smile'},
+  think:{...B,lid:.12,brow:.35,btilt:.25,ear:.2,mouth:'flat'},
   power:{...B,ear:1,brow:-.1,btilt:-.8,pup:.6,blush:.1,s:1.04,eye:'power',mouth:'smirk'},
   asleep:{...B,ear:-.5,blush:.4,brow:-.1,eye:'closed',mouth:'o'}
 };
@@ -162,7 +186,7 @@ function powerUp(){if(mood==='power'||asleep)return;act('power',4300);flashAt=no
   tone(180,1600,.5,0,'sawtooth',.035);tone(1600,1750,.35,.5,'triangle',.05);for(let i=0;i<10;i++)parts.push({type:'star',x:W/2+rnd(-W*.4,W*.4),y:H*.5+rnd(-H*.35,H*.2),vx:0,vy:-40,life:0,max:.8,s:rnd(.8,1.4)})}
 function hop(){hopAt=now();squashAt=now()}
 let bubT;
-function say(t,ms=2600){const b=$('bubble');b.textContent=t;b.classList.remove('on');void b.offsetWidth;b.classList.add('on');clearTimeout(bubT);bubT=setTimeout(()=>b.classList.remove('on'),ms)}
+function say(t,ms=2600){const b=$('bubble');b.textContent=t;b.classList.toggle('long',t.length>26);b.classList.remove('on');void b.offsetWidth;b.classList.add('on');clearTimeout(bubT);bubT=setTimeout(()=>b.classList.remove('on'),ms)}
 let toastT;
 function toast(t,ms=5000){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),ms)}
 function wake(){lastInput=now();if(asleep){asleep=false;act('surprised',700,'surp');setTimeout(()=>{act('happy',1400,'happy');say('ohayo~!')},700)}}
@@ -241,7 +265,7 @@ function ear(bx,by,E,side,t){
 function rr(x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else{ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}}
 function robotEye(ecx,cy,E,side,blink,style,t){
   const C=style==='power'?'#ffc54a':style==='heart'?'#ff86b8':PAL[pal].neon;
-  const w=E*.95*p.s,h=E*1.12*p.s*p.h,x=ecx-w/2,y=cy-h/2,r=Math.min(w,h)*.3;
+  const w=E*.95*p.s,h=E*1.12*p.s*p.h*(talking?1+Math.sin(t/85)*.06:1),x=ecx-w/2,y=cy-h/2,r=Math.min(w,h)*.3;
   eyesRect[side<0?0:1]={x,y,w,h};
   if(winkSide===side&&now()<winkUntil)style='happy';
   ctx.save();ctx.shadowColor=C;ctx.shadowBlur=E*.28;ctx.fillStyle=C;ctx.strokeStyle=C;ctx.lineCap='round';ctx.lineJoin='round';
@@ -298,7 +322,8 @@ function kawaiiFace(cx,cy,R,t,b,M){
   }
   // mouth
   let mt=M.mouth;
-  if(mood==='happy'||mood==='giggle')mt='open';else if(mood==='love')mt='smile';else if(mood==='power')mt='flat';else if(mood==='dizzy')mt='dizzy';
+  if(talking){mt=TALK[Math.floor(now()/120)%TALK.length];}
+  else   if(mood==='happy'||mood==='giggle')mt='open';else if(mood==='love')mt='smile';else if(mood==='power')mt='flat';else if(mood==='dizzy')mt='dizzy';
   if(mt==='munch')mt=Math.floor(t/130)%2?'o':'smile';
   const mx=cx+ex*.6,mY=my+ey*.6;mouthY=mY;
   ctx.lineWidth=R*.13;ctx.beginPath();
@@ -382,7 +407,7 @@ function frame(t){
   for(const s of [-1,1])ear(cx+s*E*1.85,cy-E*1.28,E,s,t);
   for(const s of [-1,1]){blush(cx+s*gap+s*E*.12,cy+eh/2+E*.2,E)}
   for(const s of [-1,1]){eye(cx+s*gap,cy,E,s,b,M.eye,t);if(M.eye!=='closed')brow(cx+s*gap,cy,E,s,eh)}
-  mouth(cx,mouthY,E,M.mouth,t);
+  mouth(cx,mouthY,E,talking?TALK[Math.floor(t/120)%TALK.length]:M.mouth,t);
   if(asleep)snot(cx+E*.1,cy+E*.68,E,t);
   }
   ctx.restore();
@@ -449,12 +474,108 @@ cv.addEventListener('pointerup',e=>{
     const E=Math.min(W*.16,H*.3);
     for(let i=0;i<2&&face==='anime';i++){const ep=earPos[i];if(ep&&Math.hypot(e.clientX-ep.x,e.clientY-ep.y)<E*.45){earTw[i]=t;tone(600,950,.12);tone(950,520,.18,.12);say('nya~!',1400);act('happy',1200);squashAt=t;return}}
     if(e.clientY<headY-E*.2){act('happy',1800,'purr');squashAt=t;burst('heart',3,e.clientX,e.clientY);say('pat pat… ehehe',1600);st.fun=clamp(st.fun+3,0,100);return}
+    if(Math.abs(e.clientX-W/2)<W*.13&&Math.abs(e.clientY-mouthY)<H*.1){listen();return}
     const side=inEye(e.clientX,e.clientY);
     if(side){winkSide=side;winkUntil=t+650;SFX.wink();say('ehehe ;)',1400);return}
     if(t-lastTap<320){act('surprised',1100,'surp');say('e?!',1000);lastTap=0}else{act('happy',1500,'happy');hop();lastTap=t}
   }
 });
 cv.addEventListener('pointercancel',e=>{touches.delete(e.pointerId);clearTimeout(holdT);lastPt=null});
+
+// ---------- voice chat
+const TALK=['o','open','smile','o','flat','open','o','smile'];
+let talking=false,listening=false,thinking=false,rec=null,convo=0,voice=null;
+const cfg={name:'Mochi',user:'',key:''};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('deskbuddy-brain')||'{}'))}catch(e){}
+function saveCfg(){try{localStorage.setItem('deskbuddy-brain',JSON.stringify(cfg))}catch(e){}}
+function pickVoice(){try{const vs=speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang));voice=vs.find(v=>/female|samantha|zira|google us english/i.test(v.name))||vs.find(v=>/en-(US|CA|GB)/i.test(v.lang))||vs[0]||null}catch(e){}}
+if('speechSynthesis'in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function listen(){
+  if(listening){try{rec.stop()}catch(e){}return}
+  if(!SR){say('i can\u2019t hear in this browser\u2026');toast('Voice chat needs Chrome on Android, opened from your GitHub Pages link. In the claude.ai preview the microphone is blocked.',7000);return}
+  try{speechSynthesis.cancel()}catch(e){}talking=false;
+  wake();let heard='';
+  rec=new SR();rec.lang='en-US';rec.interimResults=true;rec.maxAlternatives=1;
+  rec.onstart=()=>{listening=true;act('listen',60000);SFX.wink();say('listening\u2026',60000);tg.x=0;tg.y=0;trackUntil=now()+60000};
+  rec.onresult=e=>{let txt='';for(let i=0;i<e.results.length;i++)txt+=e.results[i][0].transcript;heard=txt;say('\u201c'+txt+'\u201d',60000)};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('The microphone is blocked. Allow it for this site in Chrome\u2019s settings, or open Desk Buddy from your GitHub Pages link.',7000)};
+  rec.onend=()=>{listening=false;trackUntil=0;
+    if(heard.trim())respond(heard.trim());
+    else{convo=0;act('neutral',10);$('bubble').classList.remove('on')}};
+  try{rec.start()}catch(e){listening=false}
+}
+async function respond(text){
+  thinking=true;act('think',30000);say('\u2026',30000);tg.x=.5;tg.y=-.7;trackUntil=now()+30000;
+  let r=localBrain(text);
+  if(!r.local&&cfg.key){try{r=await aiBrain(text)}catch(e){toast('The AI brain didn\u2019t answer, so I used the built-in one. Check the API key in Brain.',6000)}}
+  thinking=false;trackUntil=0;
+  speak(r.t,r.m||'happy');
+  if(r.a)setTimeout(r.a,400);
+}
+function speak(text,m){
+  convo++;act(m,Math.max(2500,text.length*75));say(text,Math.max(3000,text.length*80));
+  if(!('speechSynthesis'in window)){afterSpeak();return}
+  try{
+    speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replace(/[~\u2661*]/g,''));
+    if(voice)u.voice=voice;u.pitch=1.65;u.rate=1.05;u.volume=1;
+    u.onstart=()=>{talking=true};u.onend=()=>{talking=false;afterSpeak()};u.onerror=()=>{talking=false};
+    speechSynthesis.speak(u);
+  }catch(e){talking=false}
+}
+function afterSpeak(){if(convo>0&&convo<6&&!asleep&&SR)setTimeout(()=>{if(!listening&&!talking)listen()},450);else convo=0}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const JOKES=['why did the computer go to the doctor? it caught a virus! hehe','what do you call a sleeping dinosaur? a dino-snore!','why are robots never scared? they have nerves of steel!','what did one wall say to the other? i\u2019ll meet you at the corner!','why did the cookie go to the nurse? it felt crummy!'];
+function localBrain(raw){
+  const q=raw.toLowerCase(),U=cfg.user?' '+cfg.user:'';let m;
+  if(m=q.match(/(?:your name is|call you|name you)\s+([a-z]+)/)){cfg.name=m[1][0].toUpperCase()+m[1].slice(1);saveCfg();return{t:'ooh, '+cfg.name+'! i love my new name!',m:'love',local:1}}
+  if(m=q.match(/(?:my name is|call me|i am called)\s+([a-z]+)/)){cfg.user=m[1][0].toUpperCase()+m[1].slice(1);saveCfg();return{t:'nice to meet you, '+cfg.user+'! i\u2019ll remember that.',m:'happy',local:1}}
+  if(/what time|the time/.test(q))return{t:'it\u2019s '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'!',m:'happy',local:1};
+  if(/what day|the date|what’?s today|what'?s today|what is today/.test(q))return{t:'today is '+new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})+'!',m:'happy',local:1};
+  if(/hungry|feed|cookie|snack|eat/.test(q))return{t:'a snack? yes please!',m:'surprised',a:()=>$('feed').click(),local:1};
+  if(/play|ball|game/.test(q))return{t:'yay, let\u2019s play!',m:'happy',a:()=>{if(!ball)$('play').click()},local:1};
+  if(/power|angry|fight|serious/.test(q))return{t:'hmph! i\u2019m unstoppable!',m:'power',a:powerUp,local:1};
+  if(/good ?night|go to sleep|sleep now|bed ?time/.test(q))return{t:'good night'+U+'\u2026 see you tomorrow.',m:'sleepy',a:()=>setTimeout(()=>{convo=0;asleep=true;SFX.yawn()},2500),local:1};
+  if(m=q.match(/(-?\d+(?:\.\d+)?)\s*(plus|\+|minus|-|times|x|\*|divided by|\/)\s*(-?\d+(?:\.\d+)?)/)){const a=+m[1],b2=+m[3],o=m[2];const v=/plus|\+/.test(o)?a+b2:/minus|-/.test(o)?a-b2:/times|x|\*/.test(o)?a*b2:b2?a/b2:NaN;return{t:isFinite(v)?'that\u2019s '+(+v.toFixed(4))+'! i\u2019m so smart.':'oops, that breaks my brain!',m:'happy',local:1}}
+  if(cfg.key)return{local:0};
+  if(/joke|funny/.test(q))return{t:pick(JOKES),m:'giggle'};
+  if(/\b(hi|hello|hey|hii+|yo|hiya)\b/.test(q))return{t:pick(['hi hi'+U+'!','hello~! i missed you'+U+'!','hey'+U+'! what\u2019s up?']),m:'happy'};
+  if(/good morning/.test(q))return{t:'good morning'+U+'! did you sleep well?',m:'happy'};
+  if(/how are you|how\u2019?re you|how r u|how you doing/.test(q))return st.full<30?{t:'a little hungry\u2026 but happy you\u2019re here!',m:'meh'}:{t:'i\u2019m super good! how about you?',m:'happy'};
+  if(/your name|who are you/.test(q))return{t:'i\u2019m '+cfg.name+', your desk buddy!',m:'happy'};
+  if(/\b(sad|tired|stressed|lonely|upset|anxious|bad day|exhausted)\b/.test(q))return{t:pick(['aww, come here. you\u2019re doing your best, and that\u2019s enough.','sending you the biggest hug. want a joke to cheer up?','take a deep breath with me\u2026 in\u2026 and out. i\u2019m right here.']),m:'love'};
+  if(/\b(happy|great|good|awesome|excited|amazing)\b/.test(q))return{t:'yay!! that makes me happy too!',m:'happy'};
+  if(/love you|like you|miss you/.test(q))return{t:'i love you too'+U+'!',m:'love'};
+  if(/cute|adorable|smart|best|good (boy|girl|bot|buddy)/.test(q))return{t:'ehehe, stop it\u2026 you\u2019ll make me blush!',m:'love'};
+  if(/stupid|dumb|hate you|ugly|shut up/.test(q))return{t:'hmph\u2026 that wasn\u2019t very nice.',m:'sad'};
+  if(/dance|sing/.test(q))return{t:'la la la~ watch me wiggle!',m:'giggle',a:()=>{for(let i=0;i<8;i++)tone([523,659,784,659,880,784,659,523][i],[523,659,784,659,880,784,659,523][i]*1.01,.16,i*.18,'triangle',.05)}};
+  if(/thank/.test(q))return{t:'you\u2019re welcome'+U+'!',m:'happy'};
+  if(/what can you do|help/.test(q))return{t:'i can chat, tell jokes and the time, do math, eat cookies, play ball, and power up!',m:'happy'};
+  if(/weather|outside|rain|snow/.test(q))return{t:'i can\u2019t see outside from here\u2026 is it cozy out there?',m:'neutral'};
+  if(/bonjour|french/.test(q))return{t:'bonjour! \u00e7a va? i\u2019m learning french too!',m:'happy'};
+  if(/\b(bye|see you|good ?bye)\b/.test(q))return{t:'bye-bye'+U+'! come back soon!',m:'sad',a:()=>{convo=0}};
+  return{t:pick(['hmm, tell me more!','ooh, really?','hehe, i\u2019m listening!','that sounds interesting!']),m:'neutral'};
+}
+const hist=[];
+async function aiBrain(text){
+  hist.push({role:'user',content:text});while(hist.length>10)hist.shift();
+  const sys='You are '+cfg.name+', a tiny cute companion who lives on '+(cfg.user||'your friend')+'\u2019s tablet on their desk. You are warm, playful and a little silly. Your words are spoken aloud by a text-to-speech voice, so reply in one or two short sentences (under 30 words), with no emoji, lists or markdown. Begin every reply with exactly one mood tag from: [happy] [love] [giggle] [surprised] [sad] [sleepy] [power] [neutral]. It is '+new Date().toLocaleString()+'.';
+  const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':cfg.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:150,system:sys,messages:hist})});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const j=await res.json();let out=(j.content||[]).map(c=>c.text||'').join(' ').trim();
+  hist.push({role:'assistant',content:out});
+  let mm='happy';const tag=out.match(/^\[(\w+)\]\s*/);if(tag){if(MOODS[tag[1]]||tag[1]==='neutral')mm=tag[1];out=out.slice(tag[0].length)}
+  if(mm==='power'){setTimeout(powerUp,300)}
+  return{t:out||'hmm?',m:MOODS[mm]?mm:'happy'};
+}
+$('talk').addEventListener('click',()=>{convo=0;listen()});
+const panel=$('panel');
+$('brain-btn').addEventListener('click',()=>{$('fName').value=cfg.name;$('fUser').value=cfg.user;$('fKey').value=cfg.key;panel.classList.add('on');$('fName').focus()});
+$('fCancel').addEventListener('click',()=>panel.classList.remove('on'));
+$('fClear').addEventListener('click',()=>{cfg.key='';$('fKey').value='';saveCfg();toast('API key removed. Using the built-in brain.')});
+$('brainForm').addEventListener('submit',e=>{e.preventDefault();cfg.name=$('fName').value.trim()||'Mochi';cfg.user=$('fUser').value.trim();cfg.key=$('fKey').value.trim();saveCfg();hist.length=0;panel.classList.remove('on');say(cfg.key?'ooh, i feel smarter!':'okay, i\u2019m '+cfg.name+'!');act('happy',1500,'happy')});
+panel.addEventListener('pointerdown',e=>{if(e.target===panel)panel.classList.remove('on')});
 
 // ---------- buttons
 let barT;
